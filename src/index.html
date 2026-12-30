@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Kendi Tavuğunu Yarat</title>
-<meta name="description" content="4.800 farklı Yusuf, hangisi sensin?">
+<meta name="description" content="%TOPLAM% farklı Yusuf, hangisi sensin?">
 <meta name="theme-color" content="#0b0614">
 <meta property="og:title" content="Kendi Tavuğunu Yarat">
-<meta property="og:description" content="4.800 farklı Yusuf, hangisi sensin?">
+<meta property="og:description" content="%TOPLAM% farklı Yusuf, hangisi sensin?">
 <meta property="og:image" content="%SITE%og.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -25,19 +25,20 @@
     <div class="no" id="no"></div>
     <div class="secret" id="secret" hidden></div>
     <div class="zoom"><button data-z="in" aria-label="Yakınlaştır">+</button><button data-z="out" aria-label="Uzaklaştır">−</button><button data-z="reset" aria-label="Görünümü sıfırla"><svg class="ic"><use href="#i-reset"/></svg></button></div>
+    <div class="hist" id="hist"><button id="undo" aria-label="Geri al" title="Geri al (Ctrl+Z)"><svg class="ic"><use href="#i-undo"/></svg></button><button id="redo" aria-label="İleri al" title="İleri al (Ctrl+Y)"><svg class="ic flip"><use href="#i-undo"/></svg></button></div>
     <div class="flash" id="flash"></div>
   </section>
 
   <section class="title" id="title">
     <h1>Kendi Tavuğunu Yarat</h1>
-    <p class="sub">4.800 farklı Yusuf, hangisi sensin?</p>
+    <p class="sub">%TOPLAM% farklı Yusuf, hangisi sensin?</p>
     <div class="invite" id="invite" hidden></div>
     <div class="cta" id="titleCta"></div>
   </section>
 
   <section class="left" aria-label="Karakter seçenekleri">
     <div class="tabs" id="tabs" role="tablist"></div>
-    <div class="cathead"><div><b id="optName"></b><span id="optDesc"></span></div><button class="lock" id="lock"></button></div>
+    <div class="cathead"><div><b id="optName"></b><span id="optDesc"></span></div><div class="tools"><button class="lock" id="mix"></button><button class="lock" id="lock"></button></div></div>
     <div class="cards" id="cards"></div>
   </section>
 
@@ -68,6 +69,8 @@
 <symbol id="i-open" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/></symbol>
 <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
 <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4 9V4h5M20 15v5h-5M20 9V4h-5M4 15v5h5"/></symbol>
+<symbol id="i-fresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 3.5V9h-5.5"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13M10.5 11v5M13.5 11v5"/></symbol>
 <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></symbol>
 <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M6 12H5v8h14v-8h-1"/></symbol>
 <symbol id="i-swords" viewBox="0 0 24 24"><path d="M4 4l11 11M20 4L9 15M13 17l4-4M11 17l-4-4M16 16l4 4M8 16l-4 4"/></symbol>

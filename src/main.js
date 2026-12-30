@@ -1,7 +1,7 @@
 import { Stage, FlatStage } from './stage.js';
 import { compose, getLayer, ready } from './layers.js';
-import { CATS, KEYS, SIZE, STATS, item, toNo, fromNo, TOTAL, same, SECRETS, secretOf, rate, STYLE_NAME, NAMES, TITLES, THEMES, themeScore, BADGES } from './data.js';
-import { db, save, blocked } from './store.js';
+import { CATS, KEYS, SIZE, STATS, item, toNo, fromNo, TOTAL, TOTAL_TR, orderOf, same, SECRETS, secretOf, rate, STYLE_NAME, NAMES, TITLES, THEMES, themeScore, BADGES } from './data.js';
+import { db, save, wipe, blocked } from './store.js';
 import { play } from './sound.js';
 import { fmtNo, isLocal, linkFor, readLink, portrait, makePng, fileName, copyText } from './share.js';
 
@@ -15,8 +15,9 @@ function el(tag, props = {}, ...kids) {
 }
 const btn = (label, icon, onclick, cls = '') => el('button', { className: 'btn ' + cls, onclick, html: icon ? ic(icon) : '' }, el('span', { textContent: label }));
 
-const S = { combo: { h: 0, g: 2, b: 2, c: 0 }, name: 'Tavuk Yusuf', named: false, cat: 'h', locks: {}, hist: [], title: 0, rival: null, busy: false };
+const S = { combo: { h: 0, g: 2, b: 2, c: 0 }, name: 'Tavuk Yusuf', named: false, cat: 'h', locks: {}, hist: [], redo: [], title: 0, rival: null, busy: false };
 let stage, demo;
+const PLAIN = { h: 5, g: 10, b: 5, c: 0 };   // sade Yusuf: kısa saç, gözlüksüz, tıraşlı
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, phone = matchMedia('(pointer: coarse)').matches;
 const randomCombo = () => fromNo(1 + rnd(TOTAL));
 const me = () => ({ combo: { ...S.combo }, name: S.name, title: S.title });
@@ -31,25 +32,29 @@ function toast(msg, cls = '', icon) {
 let warned = false;
 function persist() { if (!save() && blocked && !warned) { warned = true; toast('Tarayıcın kayda izin vermiyor. Favoriler ve rozetler bu sekme kapanınca silinir.', 'bad'); } }
 function badge(id) { if (db.badges[id]) return; db.badges[id] = Date.now(); persist(); toast('Yeni rozet: ' + BADGES.find(b => b.id === id).name, 'gold', 'badge'); play('win'); }
+function count(id, goal) { db.count[id] = (db.count[id] || 0) + 1; if (db.count[id] >= goal) badge(id); }   // sayarak kazanılan rozetler
 
 // ---------- karakter ----------
 function apply(next, { remember = true, animate = true, cat } = {}) {
   if (same(next, S.combo) && stage.combo) return false;
-  if (remember) { S.hist.push({ ...S.combo }); if (S.hist.length > 60) S.hist.shift(); }
+  if (remember) { S.hist.push({ ...S.combo }); if (S.hist.length > 60) S.hist.shift(); S.redo = []; }
   const diff = KEYS.filter(k => next[k] !== S.combo[k]);
   S.combo = { ...next }; stage.setCombo(S.combo, { animate });
   if (animate) stage.burst(cat || (diff.length === 1 ? diff[0] : 'all'), diff.length === 1 ? 30 : 60);
-  if (document.body.dataset.screen !== 'title') track();
+  if (document.body.dataset.screen !== 'title') { if (remember) count('kulucka', 100); track(); }
   refresh(); return true;
 }
 function track() {
-  for (const k of ['h', 'c']) if (!db.tried[k].includes(S.combo[k])) db.tried[k].push(S.combo[k]);
-  if (db.tried.h.length === SIZE.h) badge('berber'); if (db.tried.c.length === SIZE.c) badge('gardirop');
+  for (const k of KEYS) if (!db.tried[k].includes(S.combo[k])) db.tried[k].push(S.combo[k]);
+  if (db.tried.h.length === SIZE.h) badge('berber'); if (db.tried.c.length === SIZE.c) badge('gardirop'); if (db.tried.g.length === SIZE.g) badge('gozluk'); if (db.tried.b.length === SIZE.b) badge('sakal');
+  if (S.combo.c === 13) badge('kostum'); if (S.combo.h === 14 && S.combo.b === 5) badge('haslak');
   const s = secretOf(S.combo);
   if (s && !db.secrets[s.id]) { db.secrets[s.id] = 1; toast('Gizli kombinasyon: ' + s.name, 'gold', 'hen'); stage.burst('all', 100); play('win'); badge('gizli'); if (Object.keys(db.secrets).length === SECRETS.length) badge('gizliHepsi'); }
   db.last = { no: toNo(S.combo), name: S.name, named: S.named }; persist();
 }
-function undo() { const p = S.hist.pop(); if (!p) return; apply(p, { remember: false }); play('pick'); }
+function step(from, to) { if (S.busy || !from.length) return; to.push({ ...S.combo }); apply(from.pop(), { remember: false }); refreshActions(); play('pick'); }
+const undo = () => { if (S.hist.length && !S.busy) count('kararsiz', 10); step(S.hist, S.redo); }, redo = () => step(S.redo, S.hist);
+function load(combo, name) { apply(combo); setName(name); screen('edit'); }   // başka bir Yusuf'u aç; "Geri al" öncekine döner
 function styledRandom() {
   const tag = pick(Object.keys(STYLE_NAME)), out = { ...S.combo };
   for (const c of CATS) if (!S.locks[c.id]) { const fit = c.items.map((x, i) => i).filter(i => c.items[i].tags.includes(tag)); out[c.id] = pick(fit.length ? fit : c.items.map((_, i) => i)); }
@@ -61,34 +66,39 @@ function randomYusuf() {
   let n, tag, i = 0; do { [n, tag] = styledRandom(); } while (same(n, S.combo) && ++i < 20);
   play('roll'); if (apply(n)) toast(`${STYLE_NAME[tag]} tarzında bir Yusuf`); rollCount();
 }
+function mixCat() {   // yalnızca açık olan kategoriyi karıştır
+  const n = SIZE[S.cat]; let i; do i = rnd(n); while (i === S.combo[S.cat]);
+  play('roll'); apply({ ...S.combo, [S.cat]: i }, { cat: S.cat }); showPicked(); rollCount();
+}
 async function chaos() {
   if (S.busy) return; S.busy = true; refreshActions(); play('roll');
   const from = { ...S.combo }; let n; do n = randomCombo(); while (same(n, from));
   try {
     if (!calm) for (const k of KEYS) { stage.setCombo({ ...S.combo, ...Object.fromEntries(KEYS.slice(0, KEYS.indexOf(k) + 1).map(q => [q, n[q]])) }); stage.burst(k, 14); play('pick'); await new Promise(r => setTimeout(r, 170)); }
-    apply(n); setName(pick(NAMES), false); play('cluck'); rollCount();
+    apply(n); setName(pick(NAMES), false); play('cluck'); rollCount(); count('tilki', 5);
   } finally { S.busy = false; refreshActions(); }
 }
 function setName(v, own = true) { S.name = v.trim().slice(0, 24) || 'İsimsiz Yusuf'; S.named = own; if (document.activeElement !== $('name')) $('name').value = S.name; }
 
 // ---------- düzenleme ekranı ----------
-const CROPS = { h: [272, 104, 482, 371], g: [340, 338, 346, 266], b: [340, 444, 346, 266], c: [56, 540, 912, 702] };
+const CROPS = { h: [232, 70, 560, 431], g: [340, 338, 346, 266], b: [317, 440, 390, 300], c: [56, 540, 912, 702] };
 let cardJob = 0;
 function drawCards(rebuild) {
-  const box = $('cards'), cat = CATS.find(c => c.id === S.cat);
+  const box = $('cards'), cat = CATS.find(c => c.id === S.cat), order = orderOf(cat);
   if (rebuild) {
-    box.replaceChildren(...cat.items.map((x, i) => el('button', { className: 'card', role: 'radio', 'aria-label': x.name, title: x.desc, onclick: () => { play('pick'); apply({ ...S.combo, [cat.id]: i }, { cat: cat.id }); } },
+    box.replaceChildren(...order.map(i => [cat.items[i], i]).map(([x, i]) => el('button', { className: 'card', role: 'radio', 'data-i': i, 'aria-label': x.name, title: x.desc, onclick: () => { play('pick'); apply({ ...S.combo, [cat.id]: i }, { cat: cat.id }); } },
       el('canvas', { width: 260, height: 200 }), el('span', { textContent: x.name }))));
     box.setAttribute('role', 'radiogroup'); box.setAttribute('aria-label', cat.name); box.scrollTo(0, 0);
   }
-  [...box.children].forEach((b, i) => b.setAttribute('aria-checked', i === S.combo[cat.id]));
+  [...box.children].forEach(b => b.setAttribute('aria-checked', +b.dataset.i === S.combo[cat.id]));
   const ctx = KEYS.filter(k => k !== cat.id).map(k => S.combo[k]).join() + cat.id;
   if (box.dataset.ctx === ctx && !rebuild) return; box.dataset.ctx = ctx;
-  const job = ++cardJob; let i = 0; const step = () => { if (job !== cardJob || i >= cat.items.length) return; const cv = box.children[i]?.firstChild; if (!cv) return; const c = cv.getContext('2d'); c.clearRect(0, 0, 260, 200); compose(c, { ...S.combo, [cat.id]: i }, 0, 0, 260, CROPS[cat.id]); i++; setTimeout(step, 8); }; step();
+  const job = ++cardJob; let i = 0; const step = () => { if (job !== cardJob || i >= cat.items.length) return; const cv = box.children[i]?.firstChild; if (!cv) return; const c = cv.getContext('2d'); c.clearRect(0, 0, 260, 200); compose(c, { ...S.combo, [cat.id]: order[i] }, 0, 0, 260, CROPS[cat.id]); i++; setTimeout(step, 8); }; step();
 }
+const showPicked = () => $('cards').querySelector('[aria-checked=true]')?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: calm ? 'auto' : 'smooth' });
 function openCat(id, scroll = true) {
   S.cat = id; stage.focus(id); [...$('tabs').children].forEach(t => t.setAttribute('aria-selected', t.dataset.id === id));
-  drawCards(true); refresh(); if (scroll) $('cards').children[S.combo[id]]?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  drawCards(true); refresh(); if (scroll) $('cards').querySelector('[aria-checked=true]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
 }
 function statBars(st) { return STATS.map((n, i) => `<div class="stat">${n}<em>${st[i]}</em><i style="--v:${st[i] / 100}"></i></div>`).join(''); }
 function refresh() {
@@ -104,8 +114,8 @@ function refresh() {
 }
 const isFav = () => db.favs.findIndex(f => f.no === toNo(S.combo));
 function refreshActions() {
-  const a = $('actions').children; if (!a.length) return; a[0].disabled = !S.hist.length || S.busy; a[1].disabled = a[2].disabled = a[4].disabled = S.busy;
-  const f = isFav() >= 0; a[3].classList.toggle('on', f); a[3].setAttribute('aria-pressed', f); a[3].setAttribute('aria-label', f ? 'Favorilerden çıkar' : 'Favorilere ekle');
+  const a = $('actions').children; if (!a.length) return; for (const i of [0, 1, 3, 4]) a[i].disabled = S.busy; $('mix').disabled = S.busy; $('undo').disabled = !S.hist.length || S.busy; $('redo').disabled = !S.redo.length || S.busy;
+  const f = isFav() >= 0; a[2].classList.toggle('on', f); a[2].setAttribute('aria-pressed', f); a[2].setAttribute('aria-label', f ? 'Favorilerden çıkar' : 'Favorilere ekle');
 }
 function toggleFav() {
   const i = isFav(); if (i >= 0) { db.favs.splice(i, 1); toast('Favorilerden çıkarıldı'); }
@@ -120,7 +130,23 @@ function screen(s) {
   if (s === 'title') renderTitle(); if (s === 'edit') { openCat(S.cat); $('name').value = S.name; track(); }
   refresh();
 }
-function start(combo, name) { if (combo) { S.hist = []; apply(combo, { remember: false }); } if (name) setName(name); play('cluck'); screen('edit'); }
+function start(combo, name) { if (combo) { S.hist = []; S.redo = []; apply(combo, { remember: false }); } if (name) setName(name); play('cluck'); screen('edit'); }
+// Sıfırdan başlama seçenekleri. Karakter değişimi geri alınabilir; kümes sıfırlama ayrıca onay ister.
+function fresh() {
+  const go = (combo, name) => { S.locks = {}; S.cat = 'h'; const last = db.last && fromNo(db.last.no);
+    if (document.body.dataset.screen === 'title') { S.hist = last ? [last] : []; S.redo = []; apply(combo, { remember: false }); setName(name); screen('edit'); } else load(combo, name);
+    badge('sifir'); play('cluck'); toast('Yeni Yusuf hazır. Önceki için “Geri al”a bas.'); };
+  const rand = randomCombo(), opt = (combo, t, d, f) => { const c = pcard({ combo, name: t }, [el('small', { textContent: d })]); return el('button', { className: 'pc', onclick: f }, ...c.childNodes); };
+  sheet('Sıfırdan başla', el('p', { textContent: 'Favorilerin ve rozetlerin durur. Beğenmezsen “Geri al” ile önceki Yusuf’a dönersin.' }),
+    el('div', { className: 'two' }, opt(PLAIN, 'Sade Yusuf', 'Kısa saç, gözlüksüz, tıraşlı. Üstüne sen ekle.', () => go(PLAIN, 'Tavuk Yusuf')), opt(rand, 'Sürpriz Yusuf', 'Bütün parçalar rastgele, sen düzelt.', () => { rollCount(); go(rand, pick(NAMES)); })),
+    el('div', { className: 'danger' }, el('p', { textContent: `Kümeste ${db.favs.length} favori, ${Object.keys(db.badges).length} rozet ve ${Object.keys(db.secrets).length} gizli kombinasyon var.` }), btn('Kümesi sıfırla', 'trash', wipeAsk)));
+}
+function wipeAsk() {
+  sheet('Kümes sıfırlansın mı?', el('p', { textContent: 'Bu cihazdaki favoriler, rozetler, gizli kombinasyonlar, şampiyonlar ve kaldığın Yusuf silinir. Bu işlem geri alınamaz.' }),
+    el('div', { className: 'bar' }, btn('Vazgeç', 'undo', fresh, 'pri'), btn('Evet, hepsini sil', 'trash', () => {
+      wipe(); warned = false; S.locks = {}; S.cat = 'h'; S.hist = []; S.redo = []; S.rival = null; if (location.hash) history.replaceState(null, '', location.href.split('#')[0]);
+      setName('Tavuk Yusuf'); document.body.dataset.screen = 'title'; apply(PLAIN, { remember: false }); screen('title'); toast('Kümes sıfırlandı. Oyun ilk günkü gibi.'); }, 'bad')));
+}
 function renderTitle() {
   const L = S.rival, cta = $('titleCta'), inv = $('invite'); inv.hidden = !L;
   if (L) {
@@ -130,7 +156,8 @@ function renderTitle() {
     return;
   }
   const last = db.last && fromNo(db.last.no);
-  cta.replaceChildren(btn(last ? 'Kaldığın yerden devam et' : 'Yusuf’u tasarla', 'hen', () => last ? start(last, db.last.name) : start({ h: 0, g: 2, b: 2, c: 0 }, 'Tavuk Yusuf'), 'pri'), btn('Rastgele Yusuf’la başla', 'dice', () => { rollCount(); start(randomCombo(), pick(NAMES)); }));
+  cta.replaceChildren(btn(last ? 'Kaldığın yerden devam et' : 'Yusuf’u tasarla', 'hen', () => last ? start(last, db.last.name) : start({ h: 0, g: 2, b: 2, c: 0 }, 'Tavuk Yusuf'), 'pri'),
+    el('div', { className: 'pair' }, last ? btn('Sıfırdan başla', 'fresh', fresh) : null, btn(last ? 'Rastgele' : 'Rastgele Yusuf’la başla', 'dice', () => { rollCount(); start(randomCombo(), pick(NAMES)); })));
   if (!calm && !stage.flat) demo = setInterval(() => { if (!document.hidden && !$('sheet').open) apply({ ...S.combo, ...(() => { const k = pick(KEYS); let i; do i = rnd(SIZE[k]); while (i === S.combo[k]); return { [k]: i }; })() }, { remember: false }); }, 1900);
 }
 function finish() {
@@ -146,14 +173,14 @@ function finish() {
     if (d > 0) badge('gecti');
   }
   kids.push(el('div', { className: 'rbtn' }, btn('Arkadaşına meydan oku', 'swords', () => share(p, true), 'pri wide'), btn('WhatsApp ile paylaş', 'chat', () => whatsapp(p)), btn('PNG olarak indir', 'down', e => download(p, e.currentTarget)),
-    btn('Bağlantıyı paylaş', 'share', () => share(p, false)), btn('Karşılaştır', 'compare', compare), btn('Düzenlemeye dön', 'undo', () => screen('edit')), btn('Yeni Yusuf', 'dice', () => { S.rival = null; start(randomCombo(), pick(NAMES)); })));
+    btn('Bağlantıyı paylaş', 'share', () => share(p, false)), btn('Karşılaştır', 'compare', compare), btn('Düzenlemeye dön', 'undo', () => screen('edit')), btn('Sıfırdan başla', 'fresh', () => { S.rival = null; fresh(); })));
   $('result').replaceChildren(...kids); document.querySelector('main').scrollTo(0, 0);
   if (!calm) { const t0 = performance.now(), f = t => { const u = Math.min(1, Math.max(0, (t - t0) / 1100)); num.textContent = Math.round(r.score * (1 - (1 - u) ** 3)); if (u < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); }
   badge('ilk'); if (r.score >= 85) badge('yuksek'); if (r.score < 40) badge('dusuk'); const hr = new Date().getHours(); if (hr < 5) badge('gece');
 }
 
 // ---------- paylaşım ----------
-const shareText = (p, duel) => { const s = rate(p.combo).score; return duel ? `${p.name} ${s} puan aldı. Daha iyi bir Yusuf yapabilir misin?` : `${p.name}, ${TITLES[p.title]}. Puanı ${s}. 4.800 farklı Yusuf, hangisi sensin?`; };
+const shareText = (p, duel) => { const s = rate(p.combo).score; return duel ? `${p.name} ${s} puan aldı. Daha iyi bir Yusuf yapabilir misin?` : `${p.name}, ${TITLES[p.title]}. Puanı ${s}. ${TOTAL_TR} farklı Yusuf, hangisi sensin?`; };
 const localWarn = () => isLocal() ? el('p', { className: 'warn', textContent: 'Oyun şu an yalnızca bu bilgisayarda açık. Bağlantının arkadaşında çalışması için önce oyunu yayınlaman gerekiyor. PNG’yi şimdiden gönderebilirsin.' }) : null;
 function whatsapp(p) {
   const url = 'https://wa.me/?text=' + encodeURIComponent(shareText(p, false) + ' ' + linkFor(p, false));
@@ -176,7 +203,7 @@ function shareSheet(p, duel, wa) {
 async function download(p, b) {
   if (b) b.disabled = true;
   try {
-    const blob = await makePng(p), file = new File([blob], fileName(p), { type: 'image/png' }), url = URL.createObjectURL(blob);
+    const blob = await makePng(p); badge('pilav'); const file = new File([blob], fileName(p), { type: 'image/png' }), url = URL.createObjectURL(blob);
     const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     if (!ios) { const a = el('a', { href: url, download: file.name }); document.body.append(a); a.click(); a.remove(); toast('PNG indirildi: ' + file.name, '', 'down'); setTimeout(() => URL.revokeObjectURL(url), 60000); return blob; }
     // iPhone: Fotoğraflar'a kaydetmek için paylaşım menüsü ya da basılı tutma
@@ -194,7 +221,7 @@ const favP = f => ({ combo: fromNo(f.no), name: f.name, title: 0 });
 function favorites() {
   if (!db.favs.length) return sheet('Favoriler', el('div', { className: 'empty', textContent: 'Kümes henüz boş. Beğendiğin bir Yusuf’ta kalp düğmesine bas, burada saklansın.' }));
   sheet('Favoriler', el('div', { className: 'grid' }, ...db.favs.map(f => pcard(favP(f), [el('small', { textContent: `${fmtNo(f.no)}, ${rate(fromNo(f.no)).score} puan` }),
-    el('div', { className: 'row' }, el('button', { className: 'mini', textContent: 'Aç', onclick: () => { S.hist.push({ ...S.combo }); apply(fromNo(f.no), { remember: false }); setName(f.name); screen('edit'); } }),
+    el('div', { className: 'row' }, el('button', { className: 'mini', textContent: 'Aç', onclick: () => load(fromNo(f.no), f.name) }),
       el('button', { className: 'mini', textContent: 'Sil', 'aria-label': f.name + ' favorisini sil', onclick: () => { db.favs.splice(db.favs.indexOf(f), 1); persist(); refreshActions(); favorites(); } }))]))),
     db.favs.length > 1 ? el('div', { className: 'bar' }, btn('Favorileri karşılaştır', 'compare', () => compare())) : null);
 }
@@ -222,7 +249,7 @@ function runContest(th, mine) {
   const place = all.findIndex(p => p.me) + 1; play(place === 1 ? 'win' : 'cluck');
   sheet('Yarışma sonucu', el('div', { className: 'theme' }, el('b', { textContent: th.name }), el('span', { textContent: place === 1 ? 'Kazandın! Kümes ayakta.' : `${place}. oldun. Birinci ${all[0].name}, ${all[0].s} puan.` })),
     el('div', { className: 'grid' }, ...all.map((p, i) => pcard(p, [el('span', { className: 'rank', textContent: `${i + 1}. ${p.s} puan` }), p.me ? el('small', { textContent: 'Senin yarışmacın' }) : null], p.me ? 'win' : ''))),
-    el('div', { className: 'bar' }, btn('Yeni yarışma', 'cup', contest, 'pri'), btn('Birinciyi düzenle', 'hen', () => { S.hist.push({ ...S.combo }); apply(all[0].combo, { remember: false }); setName(all[0].name.replace(' (sen)', '')); screen('edit'); })));
+    el('div', { className: 'bar' }, btn('Yeni yarışma', 'cup', contest, 'pri'), btn('Birinciyi düzenle', 'hen', () => load(all[0].combo, all[0].name.replace(' (sen)', '')))));
   if (place === 1) badge('yaris');
 }
 function vote() {
@@ -241,7 +268,7 @@ function champion(p) {
   const top = Object.entries(db.votes).sort((a, b) => b[1].w - a[1].w).slice(0, 6);
   sheet('En iyi Yusuf', el('div', { style: 'max-width:240px;margin:0 auto 18px' }, pcard(p, [el('span', { className: 'rank', textContent: 'Şampiyon' })], 'win')), el('h3', { textContent: 'Bu cihazdaki şampiyonlar' }),
     el('div', { className: 'grid' }, ...top.map(([no, x]) => pcard({ combo: fromNo(+no), name: x.name }, [el('small', { textContent: `${x.w} şampiyonluk` })]))),
-    el('div', { className: 'bar' }, btn('Yeni oylama', 'vote', vote, 'pri'), btn('Şampiyonu düzenle', 'hen', () => { S.hist.push({ ...S.combo }); apply(p.combo, { remember: false }); setName(p.name); screen('edit'); })));
+    el('div', { className: 'bar' }, btn('Yeni oylama', 'vote', vote, 'pri'), btn('Şampiyonu düzenle', 'hen', () => load(p.combo, p.name))));
   badge('oy');
 }
 function badges() {
@@ -255,21 +282,22 @@ function build() {
   $('nav').replaceChildren(...nav.map(([n, i, f]) => el('button', { onclick: f, 'aria-label': n, title: n, html: ic(i) + `<span>${n}</span>` })));
   const snd = el('button', { id: 'snd', onclick: () => { db.sound = !db.sound; persist(); s(); play('pick'); } }), s = () => { snd.innerHTML = ic(db.sound ? 'sound' : 'mute'); snd.setAttribute('aria-label', db.sound ? 'Sesi kapat' : 'Sesi aç'); snd.title = db.sound ? 'Sesi kapat' : 'Sesi aç'; }; s(); $('nav').append(snd);
   $('tabs').replaceChildren(...CATS.map(c => el('button', { role: 'tab', 'data-id': c.id, onclick: () => openCat(c.id), html: ic(c.id) + `<span>${c.name}</span>` })));
-  $('actions').replaceChildren(btn('Geri al', 'undo', undo), btn('Rastgele', 'dice', randomYusuf), btn('Tam kaos', 'chaos', chaos), btn('Favori', 'heart', toggleFav), btn('Yusuf’u tamamla', 'hen', finish, 'pri'));
-  ['Geri al', 'Uyumlu rastgele Yusuf', 'Tamamen rastgele kombinasyon', 'Favorilere ekle'].forEach((t, i) => { $('actions').children[i].title = t; $('actions').children[i].setAttribute('aria-label', t); });
+  $('actions').replaceChildren(btn('Rastgele', 'dice', randomYusuf), btn('Tam kaos', 'chaos', chaos), btn('Favori', 'heart', toggleFav), btn('Sıfırdan', 'fresh', fresh), btn('Yusuf’u tamamla', 'hen', finish, 'pri'));
+  ['Uyumlu rastgele Yusuf', 'Tamamen rastgele kombinasyon', 'Favorilere ekle', 'Sıfırdan başla'].forEach((t, i) => { $('actions').children[i].title = t; $('actions').children[i].setAttribute('aria-label', t); });
+  $('undo').onclick = undo; $('redo').onclick = redo; $('mix').onclick = mixCat; $('mix').innerHTML = ic('dice'); $('mix').title = 'Yalnızca bu kategoriyi karıştır'; $('mix').setAttribute('aria-label', 'Yalnızca bu kategoriyi karıştır');
   $('lock').onclick = () => { S.locks[S.cat] = !S.locks[S.cat]; refresh(); };
   $('home').onclick = () => { S.rival = null; if (location.hash) history.replaceState(null, '', location.href.split('#')[0]); screen('title'); };
   $('name').oninput = e => { S.name = e.target.value.trim() || 'İsimsiz Yusuf'; S.named = true; }; $('name').onblur = () => { $('name').value = S.name; track(); }; $('name').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
   $('nameDice').onclick = () => { let n; do n = pick(NAMES); while (n === S.name); setName(n, false); $('name').value = S.name; play('cluck'); };
   $('shClose').onclick = () => $('sheet').close(); $('sheet').onclick = e => { if (e.target === $('sheet')) $('sheet').close(); };
   document.querySelector('.zoom').onclick = e => { const z = e.target.closest('button')?.dataset.z; if (z === 'reset') stage.resetView(); else if (z) stage.zoomBy(z === 'in' ? 1.2 : 1 / 1.2); };
-  addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && e.target.tagName !== 'INPUT' && document.body.dataset.screen === 'edit') { e.preventDefault(); undo(); } });
+  addEventListener('keydown', e => { const k = e.key.toLowerCase(); if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'y') && e.target.tagName !== 'INPUT' && document.body.dataset.screen === 'edit' && !$('sheet').open) { e.preventDefault(); k === 'y' || e.shiftKey ? redo() : undo(); } });
   addEventListener('hashchange', () => fromUrl(true));
 }
 function fromUrl(live) {
   const L = readLink(); if (!L) { if (live) { S.rival = null; } return false; }
   if (L.error) { S.rival = null; toast('Bu bağlantıdaki Yusuf bulunamadı. Bağlantı eksik kopyalanmış olabilir.', 'bad'); return false; }
-  S.rival = L; S.combo = { ...L.combo }; setName(L.name); S.title = L.title; if (live) { S.hist = []; stage.setCombo(S.combo); screen('title'); } return true;
+  S.rival = L; S.combo = { ...L.combo }; setName(L.name); S.title = L.title; if (live) { S.hist = []; S.redo = []; stage.setCombo(S.combo); screen('title'); } return true;
 }
 async function boot() {
   try { await ready; } catch { $('load').querySelector('p').textContent = 'Yusuf’un görseli yüklenemedi. Bağlantını kontrol edip sayfayı yenile.'; return; }

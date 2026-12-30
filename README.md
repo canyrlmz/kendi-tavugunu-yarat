@@ -1,6 +1,6 @@
 # Kendi Tavuğunu Yarat
 
-4.800 farklı Yusuf, hangisi sensin? Tarayıcıda çalışan, telefona uygun 2.5D karakter yaratma oyunu.
+50.400 farklı Yusuf, hangisi sensin? Tarayıcıda çalışan, telefona uygun 2.5D karakter yaratma oyunu.
 
 ## Hemen oyna
 
@@ -26,15 +26,16 @@ npx playwright install chromium webkit   # testler için bir kez
 npm test
 ```
 
-`npm test` 4.800 kombinasyonu WebGL sahnesinde çizer ve hepsinin farklı göründüğünü doğrular, katman hizasını ölçer, sonra tüm düğmeleri masaüstü Chrome, Android Chrome ve iPhone Safari (WebKit) görünümlerinde dener.
+`npm test` 50.400 kombinasyonu WebGL sahnesinde çizer ve hepsinin farklı göründüğünü doğrular, katman hizasını ölçer, sonra tüm düğmeleri masaüstü Chrome, Android Chrome ve iPhone Safari (WebKit) görünümlerinde dener.
 
 ## Nasıl çalışıyor
 
-- `src/assets/layers/`: 35 saydam görsel. Baş, göz kapakları, 10 saç, 10 gözlük, 5 sakal, 8 kıyafet. 4.800 hazır resim yok; seçimler üst üste bindirilir.
+- `src/assets/layers/`: 62 saydam görsel. Baş, göz kapakları, 20 saç, 17 gözlük, 9 sakal, 14 kıyafet (gözlüksüz ve tıraşlı seçenekleri görselsiz). 50.400 hazır resim yok; seçimler üst üste bindirilir.
 - `src/layers.js`: çizim sırası ve 2B birleştirme (kartlar, PNG).
 - `src/stage.js`: Three.js sahnesi. Katmanlara derinlik, nefes, göz kırpma, baş hareketi, yakınlaştırma ve tarama geçişi.
-- `src/data.js`: seçenekler, puanlar, gizli kombinasyonlar, unvanlar, rozetler. Yazıları buradan değiştir.
+- `src/data.js`: seçenekler, puanlar, gizli kombinasyonlar, unvanlar, rozetler. Yazıları buradan değiştir. Yeni seçenekleri listelerin sonuna ekle; ilk 4.800 Yusuf numarası sabit kalır, ama sonradan gelen numaralar kayar.
 - `src/share.js`: bağlantı ve PNG üretimi. `src/main.js`: ekranlar ve düğmeler.
+- `tools/kapak.mjs`: bağlantı önizleme kapağını (`public/og.jpg`) yeniler.
 - `tools/build_layers.py`: aynı pozdaki stüdyo karelerini katmanlara ayırır (Python, `opencv-python-headless`, `numpy`).
 
 Görseller, Yusuf'un kendi fotoğrafları referans alınarak Gemini ile üretilen stüdyo karelerinden kesildi.
